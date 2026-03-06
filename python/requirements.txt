@@ -1,0 +1,8 @@
+Harry these you need to install  ok dont forget you are too lazy to do it yourself so i will do it for you
+streamlit
+cryptography
+deepface
+opencv-python-headless
+pillow
+numpy
+tf-keras
