@@ -1,164 +1,161 @@
+"""Run with streamlit run python/app.py --server.address 127.0.0.1."""
+from pathlib import Path
+from uuid import uuid4
+
+import cv2
 import streamlit as st
-from cryptography.fernet import Fernet
-from deepface import DeepFace
-import numpy as np
-from PIL import Image
-from db_manager import DatabaseManager # basic dummy database
+import streamlit.components.v1 as components
 
-# Initialize the Database Connection
-db = DatabaseManager()
+from db_manager import DatabaseManager, EXPRESSIONS, StorageError
+from vision import FRAMES, ScanError, Scanner
 
-@st.cache_resource
-def preload_ai_model():
-    try:
-        DeepFace.analyze(np.zeros((224, 224, 3), dtype=np.uint8), actions=['emotion'], enforce_detection=False)
-    except Exception:
-        pass
-    return True
+st.set_page_config(page_title="OptiCrypt · Expression vault", layout="centered")
+camera = components.declare_component("vault_camera", path=str(Path(__file__).with_name("camera").resolve()))
+state = st.session_state
+TIPS = {
+    "happy": "Smile with both corners of your mouth raised.",
+    "neutral": "Relax your brow and mouth, with your eyes open.",
+    "surprise": "Raise your eyebrows, widen your eyes and open your mouth.",
+    "angry": "Bring your eyebrows down and together, and press your lips together.",
+    "sad": "Lift your inner eyebrows and turn the corners of your mouth down.",
+}
 
-preload_ai_model()
 
-# --- 1. ENCRYPTION ENGINE ---
-class EmotionVault:
-    @staticmethod
-    def generate_key():
-        return Fernet.generate_key()
+@st.cache_resource(show_spinner=False)
+def scanner():
+    return Scanner()
 
-    @staticmethod
-    def encrypt_message(message, key):
-        f = Fernet(key)
-        return f.encrypt(message.encode()).decode()
 
-    @staticmethod
-    def decrypt_message(encrypted_message, key):
+def save(db):
+    st.subheader("Lock a message")
+    with st.form("new", clear_on_submit=True):
+        name = st.text_input("Message name", max_chars=120, placeholder="Travel notes")
+        body = st.text_area("Private message", height=155, max_chars=10000)
+        role = st.selectbox("Expression to unlock", list(EXPRESSIONS),
+                            format_func=lambda n: EXPRESSIONS[n].title())
+        submit = st.form_submit_button("Encrypt and save", type="primary")
+    if submit:
         try:
-            f = Fernet(key)
-            return f.decrypt(encrypted_message.encode()).decode()
-        except ValueError:
-            return None
-        except Exception:
-            return None
+            file_id, key = db.save(name, body, role)
+        except ValueError as error:
+            st.error(str(error))
+            return
+        st.success(f"Saved message #{file_id}. Copy the key now.")
+        st.code(key, language=None)
+        st.warning("This key disappears on your next action. Store it separately. Lost keys cannot be recovered.")
+        st.button("Hide key")
 
-# --- 2. AI VISION ENGINE ---
-def analyze_emotion(image_file):
-    try:
-        image = Image.open(image_file)
-        img_array = np.array(image)
-        result = DeepFace.analyze(img_array, actions=['emotion'], enforce_detection=False)
-        if isinstance(result, list):
-            result = result[0]
-        return result['dominant_emotion'], result.get('emotion', {})
-    except Exception as e:
-        return None, {}
 
-# --- 3. STREAMLIT UI ---
-st.set_page_config(page_title="Emotion-Aware Vault", layout="centered")
-st.title("🧠 Emotion-Aware Encryption Vault")
-st.write("Lock your data. Unlock it with your feelings.")
+def display_report(report):
+    st.subheader("Scan results")
+    st.write(f"Highest score · {report.label.title()} · {report.scores[report.label]:.0%}")
+    st.caption(f"{report.votes} of {FRAMES} frames strongly support this expression.")
+    with st.expander("All seven expression scores"):
+        for label, score in sorted(report.scores.items(), key=lambda pair: -pair[1]):
+            st.progress(min(score, 1.0), text=f"{label.title()} · {score:.1%}")
+        st.caption("Model scores are estimates and can be wrong. They do not measure feelings.")
 
-# --- SIMULATE LOGIN (Required for the Database) ---
-users = db.get_all_users()
-if users:
-    usernames = {user['username']: user['user_id'] for user in users}
-    selected_username = st.sidebar.selectbox("Simulate Login As:", list(usernames.keys()))
-    current_user_id = usernames[selected_username]
-    st.sidebar.success(f"Logged in as ID: {current_user_id}")
-else:
-    st.sidebar.error("Database connection failed or no users found.")
-    st.stop() # Stop the app if DB fails
 
-tab1, tab2 = st.tabs(["🔒 Encrypt Data", "🔓 Decrypt Data"])
-
-with tab1:
-    st.subheader("Create a Secure Message")
-    filename = st.text_input("Name your file (e.g., secret_plans.txt):")
-    secret_text = st.text_area("Enter your secret message:")
-    target_emotion = st.selectbox("Select the emotion required to unlock this:", 
-                                  ['happy', 'neutral', 'sad', 'angry', 'surprise'])
-    
-    if st.button("Encrypt & Save to Database"):
-        if secret_text and filename:
-            key = EmotionVault.generate_key()
-            encrypted_text = EmotionVault.encrypt_message(secret_text, key)
-            
-            # SAVE TO MYSQL DATABASE INSTEAD OF JUST SHOWING IT
-            # We need to add an 'encryption_key' column to your table for this!
-            conn = db.connect()
-            cursor = conn.cursor()
-            
-            # We are mapping the emotion to the required_role_id for now
-            # In a real app, you'd have an 'Emotions' table instead of 'Roles'
-            emotion_mapping = {'happy': 1, 'neutral': 2, 'sad': 3, 'angry': 4, 'surprise': 5}
-            required_id = emotion_mapping.get(target_emotion, 1)
-
-            try:
-                # IMPORTANT: You need to alter your encrypted_files table to hold the key!
-                query = "INSERT INTO encrypted_files (filename, ciphertext, required_role_id) VALUES (%s, %s, %s)"
-                cursor.execute(query, (filename, encrypted_text, required_id))
-                conn.commit()
-                st.success("Message Encrypted and Saved to Vault!")
-                st.info(f"Your Master Key: {key.decode()} (Keep this safe!)")
-            except Exception as e:
-                 st.error(f"Database Error: {e}")
-            finally:
-                cursor.close()
-                conn.close()
-
-        else:
-            st.error("Please enter a filename and a message.")
-
-with tab2:
-    st.subheader("Unlock a Message from the Vault")
-    
-    # FETCH FILES FROM DATABASE
-    conn = db.connect()
-    cursor = conn.cursor(dictionary=True)
-    cursor.execute("SELECT file_id, filename, required_role_id FROM encrypted_files")
-    saved_files = cursor.fetchall()
-    cursor.close()
-    conn.close()
-
-    if saved_files:
-        file_options = {f"{f['filename']} (ID: {f['file_id']})": f for f in saved_files}
-        selected_file_label = st.selectbox("Select a file to decrypt:", list(file_options.keys()))
-        selected_file = file_options[selected_file_label]
-        
-        # Reverse mapping to get emotion name
-        reverse_emotion_mapping = {1: 'happy', 2: 'neutral', 3: 'sad', 4: 'angry', 5: 'surprise'}
-        required_emotion = reverse_emotion_mapping.get(selected_file['required_role_id'], 'neutral')
-        
-        st.write(f"🔒 **Required Emotion to Unlock:** {required_emotion.capitalize()}")
-        input_key = st.text_input("Enter the Decryption Key for this file:")
-
-        st.write("📸 **Face Scan Verification**")
-        camera_photo = st.camera_input("Snap a photo showing the required emotion to decrypt")
-        
-        if camera_photo and input_key:
-            with st.spinner("Analyzing emotion..."):
-                detected_emotion, confidence_scores = analyze_emotion(camera_photo)
-            
-            if detected_emotion.lower() == required_emotion.lower():
-                st.success(f"✅ Emotion Matched: {detected_emotion.capitalize()}! Access Granted.")
-                
-                # Fetch the ciphertext from the DB
-                conn = db.connect()
-                cursor = conn.cursor()
-                cursor.execute("SELECT ciphertext FROM encrypted_files WHERE file_id = %s", (selected_file['file_id'],))
-                ciphertext = cursor.fetchone()[0]
-                cursor.close()
-                conn.close()
-
-                # Execute Decryption
-                decrypted_text = EmotionVault.decrypt_message(ciphertext, input_key.encode())
-                
-                if decrypted_text:
-                    st.info(f"**🔓 Decrypted Secret:** {decrypted_text}")
-                else:
-                    st.error("Invalid Decryption Key. The math doesn't check out.")
-            else:
-                st.error(f"❌ Access Denied. The vault requires a '{required_emotion.capitalize()}' state. You look '{detected_emotion.capitalize()}'.")
-            
-            st.write("📊 **Biometric Confidence Breakdown:**")
-            st.bar_chart(confidence_scores)
+def capture(db, target, file_id=None):
+    st.write(f"**Show a {target} expression**")
+    st.caption(TIPS[target])
+    if st.button("Cancel scan"):
+        reset()
+        st.rerun()
+    with st.spinner("Loading local vision models. The first scan downloads about 5 MB…"):
+        engine = scanner()
+    if "capture_id" not in state:
+        state.capture_id = uuid4().hex
+    placeholder = st.empty()
+    with placeholder.container():
+        frames = camera(frames=FRAMES, key=state.capture_id, default=None)
+    if frames is None:
+        return
+    placeholder.empty()
+    # Each burst is consumed once, including errors. A rerun gets a new camera.
+    state.pop("capture_id", None)
+    with st.spinner("Checking face quality and comparing all five frames…"):
+        report = engine.scan(frames)
+    if not report.stable:
+        st.warning("The expression changed or the scores were too close. Hold it steady and retry.")
+    elif not report.matches(target):
+        st.warning(f"Expression mismatch. Try {target} again.")
+    elif file_id is None:
+        st.success("Practice scan matched.")
     else:
-        st.info("The vault is empty. Encrypt a message first!")
+        key = state.pop("pending_key")
+        state.pop("pending_file", None)
+        try:
+            message = db.unlock(file_id, key, report)
+        except (ValueError, PermissionError) as error:
+            st.error(str(error))
+        else:
+            st.success("Message unlocked")
+            st.code(message, language=None, wrap_lines=True)
+        st.button("Back to vault")
+        display_report(report)
+        return
+    display_report(report)
+    st.button("Scan again")
+
+
+def reset():
+    for field in ("pending_key", "pending_file", "capture_id"):
+        state.pop(field, None)
+
+
+def unlock(db):
+    files = db.files()
+    if not files:
+        st.info("Your vault is empty. Use Encrypt to save your first message.")
+        return
+    chosen = st.selectbox("Saved message", files, format_func=lambda f: f"#{f[0]} · {f[1]}",
+                          on_change=reset)
+    file_id, _, role = chosen
+    if role not in EXPRESSIONS:
+        st.error("Unknown expression code. This message cannot be opened.")
+        return
+    if state.get("pending_file") != (file_id, role):
+        reset()
+        st.caption(f"Required expression · {EXPRESSIONS[role].title()}")
+        with st.form("key_entry", clear_on_submit=True):
+            key = st.text_input("Decryption key", type="password", max_chars=100)
+            if st.form_submit_button("Continue to camera", type="primary"):
+                if not key.strip():
+                    st.error("Enter your saved key first.")
+                else:
+                    state.pending_key = key
+                    state.pending_file = (file_id, role)
+                    st.rerun()
+    else:
+        capture(db, EXPRESSIONS[role], file_id)
+
+
+st.title("OptiCrypt")
+st.caption("Private message vault  /  Local expression scan")
+mode = st.radio("Mode", ["Encrypt", "Unlock", "Practice"], horizontal=True,
+                label_visibility="collapsed", on_change=reset)
+st.divider()
+try:
+    if mode == "Practice":
+        goal = st.selectbox("Try an expression", list(EXPRESSIONS.values()), on_change=reset)
+        capture(None, goal)
+    else:
+        database = DatabaseManager()
+        if mode == "Encrypt":
+            save(database)
+        else:
+            unlock(database)
+except ScanError as error:
+    st.warning(str(error))
+    st.button("Retry capture")
+except StorageError as error:
+    reset()
+    st.error(str(error))
+except (OSError, cv2.error):
+    reset()
+    st.error("Vision unavailable. Check network and disk permissions, then run python python/models.py and retry.")
+    st.button("Retry")
+st.divider()
+st.caption("For local, single-user use. Frames go to this Streamlit server for analysis. "
+           "The key protects the message. Expression matching does not verify identity or liveness.")

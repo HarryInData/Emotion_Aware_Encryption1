@@ -1,10 +1,12 @@
 """Single-face expression matching. No identification, emotion inference or liveness claim."""
 import base64
+from io import BytesIO
 from dataclasses import dataclass
 from threading import Lock
 
 import cv2
 import numpy as np
+from PIL import Image
 
 from models import CLASSIFIER, DETECTOR, model_file
 
@@ -53,10 +55,14 @@ def decode_frame(encoded):
         raw = base64.b64decode(encoded, validate=True)
         if not raw.startswith(b"\xff\xd8"):
             raise ValueError
+        # Check dimensions before OpenCV allocates a decoded image.
+        with Image.open(BytesIO(raw), formats=["JPEG"]) as header:
+            if min(header.size) < 120 or max(header.size) > 960:
+                raise ValueError
         frame = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-    except (ValueError, cv2.error):
+    except (ValueError, OSError, Image.DecompressionBombError, cv2.error):
         frame = None
-    if frame is None or min(frame.shape[:2]) < 120 or max(frame.shape[:2]) > 960:
+    if frame is None:
         raise ScanError("Unreadable camera frame. Try another camera resolution.")
     return frame
 

@@ -10,6 +10,9 @@ import cv2
 import numpy as np
 
 from vision import Scanner, ScanError, FRAMES
+from db_manager import DatabaseManager
+import tempfile
+from unittest.mock import patch
 
 
 @unittest.skipUnless(os.getenv("VAULT_TEST_MODELS"), "Set VAULT_TEST_MODELS=1 for real inference")
@@ -30,8 +33,16 @@ class ModelTest(unittest.TestCase):
         frames = [base64.b64encode(cv2.imencode(".jpg", face, [cv2.IMWRITE_JPEG_QUALITY, 88+i])[1])
                   .decode() for i in range(FRAMES)]
         report = scanner.scan(frames)
-        print("Test portrait", report)
         self.assertTrue(report.matches("happy"))
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+            os.environ, VAULT_DB=str(Path(tmp) / "test.sqlite"), VAULT_BACKEND="sqlite"
+        ):
+            vault = DatabaseManager()
+            number, key = vault.save("photo-test", "confirmed", 1)
+            self.assertEqual(vault.unlock(number, key, report), "confirmed")
+            number, key = vault.save("wrong-target", "private", 2)
+            with self.assertRaises(PermissionError):
+                vault.unlock(number, key, report)
         with self.assertRaisesRegex(ScanError, "More than one"):
             scanner.predict(np.hstack([face, face]))
         with self.assertRaisesRegex(ScanError, "No face"):
