@@ -1,8 +1,4 @@
-Harry these you need to install  ok dont forget you are too lazy to do it yourself so i will do it for you
-streamlit
-cryptography
-deepface
-opencv-python-headless
-pillow
-numpy
-tf-keras
+streamlit>=1.45,<2
+cryptography>=44.0.2,<53
+opencv-python-headless>=4.11,<5
+numpy>=1.26,<3
