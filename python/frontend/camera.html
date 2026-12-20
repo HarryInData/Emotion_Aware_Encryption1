@@ -20,6 +20,14 @@ button:focus-visible { outline:3px solid #48bac3; outline-offset:-3px }
 #stop { background:#334155 }
 [hidden] { display:none!important }
 progress { position:absolute; inset:auto 0 0; accent-color:#41d6aa; width:100%; height:9px }
+
+body {color:#505d75; font:14px/1.5 system-ui}
+main {height:clamp(205px,54vw,318px);background:radial-gradient(ellipse at center,#183455,#0a1429)}
+#guide {border-color:#75d9ff}
+#hint {color:#bddeff}
+button {background:#235ae6;font-size:14px}
+button:hover {filter:brightness(1.12)}
+#status {margin:12px 0}
 </style>
 <main>
   <video autoplay playsinline muted aria-label="Mirrored camera preview"></video>
@@ -33,7 +41,7 @@ progress { position:absolute; inset:auto 0 0; accent-color:#41d6aa; width:100%; 
 const $ = selector => document.querySelector(selector);
 const video = $('video'), meter = $('progress'), statusLine = $('#status');
 let stream, count = 5, generation = 0;
-const send = (type, fields) => parent.postMessage({isStreamlitMessage:true, type:'streamlit:'+type, ...fields}, '*');
+const send = (type, fields) => parent.postMessage({isStreamlitMessage:true, type:'streamlit:'+type, ...fields}, window.location.origin);
 function height() { send('setFrameHeight', {height:document.body.scrollHeight+4}); }
 new ResizeObserver(height).observe(document.body);
 window.addEventListener('message', e => {

@@ -1,4 +1,4 @@
-streamlit>=1.45,<2
+streamlit>=1.68,<2
 cryptography>=44.0.2,<53
 opencv-python-headless>=4.11,<5
 numpy>=1.26,<3

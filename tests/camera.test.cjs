@@ -3,7 +3,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const html = fs.readFileSync(__dirname+'/../python/camera/index.html', 'utf8');
+const html = fs.readFileSync(__dirname+'/../python/frontend/camera.html', 'utf8');
 const source = html.split('<script>')[1].split('</script>')[0];
 
 function controller(deny=false) {
@@ -17,7 +17,7 @@ function controller(deny=false) {
       querySelector:get, body:{style:{}}, addEventListener:(event,fn)=>events[event]=fn,
       createElement:()=>({getContext:()=>({drawImage(){}}),toDataURL:()=> 'data:image/jpeg;base64,'+(++frame)})
     },
-    window:{addEventListener:(event,fn)=>events[event]=fn},
+    window:{location:{origin:"http://localhost"},addEventListener:(event,fn)=>events[event]=fn},
     parent:{postMessage:msg=>sent.push(msg)},
     navigator:{mediaDevices:{getUserMedia:async options=>{
       assert.equal(options.audio,false);
