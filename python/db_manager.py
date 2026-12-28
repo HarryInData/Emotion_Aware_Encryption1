@@ -1,4 +1,4 @@
-"Single-user SQLite vault with opt-in support for the existing MySQL schema."
+"""Single-user SQLite vault with opt-in support for the existing MySQL schema."""
 import os
 import sqlite3
 from contextlib import closing
