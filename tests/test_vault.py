@@ -1,5 +1,6 @@
 import base64
 import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,7 +41,8 @@ class VisionTests(unittest.TestCase):
                 summarize(values)
 
     def test_bad_frames(self):
-        for raw in (None, "not-a-frame", "!!!!", "", base64.b64encode(b"\xff\xd8abcd").decode()):
+        invalid_jpeg = base64.b64encode(bytes([0xff, 0xd8]) + b"abcd").decode()
+        for raw in (None, "not-a-frame", "!!!!", "", invalid_jpeg):
             with self.assertRaises(ScanError):
                 decode_frame(raw)
         scanner = Scanner.__new__(Scanner)
@@ -61,12 +63,12 @@ class VisionTests(unittest.TestCase):
             align_face(image, [face])
 
     def test_untrusted_download_rejected(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \
-                patch.object(models, "urlopen") as download:
-            download.return_value.__enter__.return_value.read.return_value = b"fake"
-            with self.assertRaises(OSError):
-                models.model_file(("test", "test.onnx", 4, "incorrect"))
-            self.assertEqual(list(Path(root).iterdir()), [])
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(models, "DIRECTORY", Path(root)), patch.object(models, "urlopen") as download:
+                download.return_value.__enter__.return_value.read.return_value = b"fake"
+                with self.assertRaises(OSError):
+                    models.model_file(("test", "test.onnx", 4, "incorrect"))
+                self.assertEqual(list(Path(root).iterdir()), [])
 
 
 class VaultTests(unittest.TestCase):
@@ -80,6 +82,10 @@ class VaultTests(unittest.TestCase):
         self.db = DatabaseManager()
         self.text = "private test content · मेरी चाबी"
         self.number, self.key = self.db.save("sample", self.text, 1)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file mode bits are not portable to Windows")
+    def test_sqlite_database_permissions(self):
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
 
     def test_round_trip(self):
         reopened = DatabaseManager()
