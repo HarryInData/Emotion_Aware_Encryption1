@@ -1,4 +1,4 @@
-"""Single-user SQLite vault with opt-in support for the existing MySQL schema."""
+"Single-user SQLite vault with opt-in support for the existing MySQL schema."
 import os
 import sqlite3
 from contextlib import closing
@@ -29,6 +29,13 @@ class DatabaseManager:
             self._query("""CREATE TABLE IF NOT EXISTS encrypted_files (
                         file_id INTEGER PRIMARY KEY, filename TEXT NOT NULL,
                         ciphertext TEXT NOT NULL, required_role_id INTEGER NOT NULL)""")
+            # SQLite creates the database using the process umask. Tighten permissions
+            # explicitly so an existing database is protected as well as a new one.
+            if os.name == "posix":
+                try:
+                    path.chmod(0o600)
+                except OSError as error:
+                    raise StorageError("Could not secure SQLite file permissions.") from error
         elif backend == "mysql":
             try:
                 import mysql.connector
