@@ -40,7 +40,7 @@ class VisionTests(unittest.TestCase):
                 summarize(values)
 
     def test_bad_frames(self):
-        for raw in (None, "not-a-frame", "!!!!", "", base64.b64encode(b"\\xff\\xd8abcd").decode()):
+        for raw in (None, "not-a-frame", "!!!!", "", base64.b64encode(b"\xff\xd8abcd").decode()):
             with self.assertRaises(ScanError):
                 decode_frame(raw)
         scanner = Scanner.__new__(Scanner)
@@ -61,7 +61,7 @@ class VisionTests(unittest.TestCase):
             align_face(image, [face])
 
     def test_untrusted_download_rejected(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \\
+        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \
                 patch.object(models, "urlopen") as download:
             download.return_value.__enter__.return_value.read.return_value = b"fake"
             with self.assertRaises(OSError):
