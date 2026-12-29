@@ -40,7 +40,7 @@ class VisionTests(unittest.TestCase):
                 summarize(values)
 
     def test_bad_frames(self):
-        for raw in (None, "not-a-frame", "!!!!", "", base64.b64encode(b"\xff\xd8abcd").decode()):
+        for raw in (None, "not-a-frame", "!!!!", "", base64.b64encode(b"\\xff\\xd8abcd").decode()):
             with self.assertRaises(ScanError):
                 decode_frame(raw)
         scanner = Scanner.__new__(Scanner)
@@ -61,7 +61,7 @@ class VisionTests(unittest.TestCase):
             align_face(image, [face])
 
     def test_untrusted_download_rejected(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \
+        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \\
                 patch.object(models, "urlopen") as download:
             download.return_value.__enter__.return_value.read.return_value = b"fake"
             with self.assertRaises(OSError):
@@ -108,13 +108,20 @@ class VaultTests(unittest.TestCase):
             self.db.unlock(self.number, self.key, report("happy"))
 
     def test_stale_or_unknown_record(self):
-        with self.assertRaises(StorageError):
+        with self.assertRaises(ValueError):
             self.db.unlock(-1, self.key, report("happy"))
         self.db._query("UPDATE encrypted_files SET required_role_id = 33")
         with self.assertRaises(PermissionError):
             self.db.unlock(self.number, self.key, report("happy"))
 
     def test_no_blank_messages(self):
-        for args in ((" ", "body", 1), ("name", " ", 1), ("name", "body", 999)):
+        for args in ((" ", "body", 1), ("name", " ", 1), ("name", "body", 999),
+                     (None, "body", 1), ("name", None, 1), ("name", "body", True)):
             with self.assertRaises(ValueError):
                 self.db.save(*args)
+
+    def test_invalid_unlock_arguments(self):
+        for file_id, key in ((True, self.key), (0, self.key), (self.number, None),
+                             (self.number, 42), (self.number, "  ")):
+            with self.assertRaises(ValueError):
+                self.db.unlock(file_id, key, report("happy"))
