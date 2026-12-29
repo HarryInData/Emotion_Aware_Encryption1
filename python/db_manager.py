@@ -55,8 +55,10 @@ class DatabaseManager:
             raise StorageError("Vault unavailable. Check database access, schema and storage space.") from error
 
     def save(self, name, message, role):
-        if not name.strip() or not message.strip() or role not in EXPRESSIONS:
-            raise ValueError("Choose a name, a message and an expression.")
+        if (not isinstance(name, str) or not name.strip()
+                or not isinstance(message, str) or not message.strip()
+                or type(role) is not int or role not in EXPRESSIONS):
+            raise ValueError("Choose a name, a message and a valid expression.")
         key = Fernet.generate_key()
         token = Fernet(key).encrypt(message.encode()).decode()
         file_id = self._query("""INSERT INTO encrypted_files (filename, ciphertext, required_role_id)
@@ -68,6 +70,10 @@ class DatabaseManager:
                             FROM encrypted_files ORDER BY file_id DESC""", read=True)
 
     def unlock(self, file_id, key, report):
+        if type(file_id) is not int or file_id <= 0:
+            raise ValueError("Select a valid message.")
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("Enter the saved encryption key.")
         rows = self._query("SELECT ciphertext, required_role_id FROM encrypted_files WHERE file_id = ?",
                            (file_id,), read=True)
         if not rows:
@@ -77,5 +83,5 @@ class DatabaseManager:
             raise PermissionError("The expression check did not pass.")
         try:
             return Fernet(key.strip().encode()).decrypt(token).decode()
-        except (InvalidToken, ValueError, TypeError) as error:
+        except (InvalidToken, ValueError, TypeError, AttributeError) as error:
             raise ValueError("Incorrect key or damaged message. Check your saved key.") from error
