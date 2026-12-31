@@ -40,7 +40,7 @@ class VisionTests(unittest.TestCase):
                 summarize(values)
 
     def test_bad_frames(self):
-        for raw in (None, "not-a-frame", "!!!!", "", base64.b64encode(b"\xff\xd8abcd").decode()):
+        for raw in (None, "not-a-frame", "!!!!", "", base64.b64encode(b"\\xff\\xd8abcd").decode()):
             with self.assertRaises(ScanError):
                 decode_frame(raw)
         scanner = Scanner.__new__(Scanner)
@@ -61,7 +61,7 @@ class VisionTests(unittest.TestCase):
             align_face(image, [face])
 
     def test_untrusted_download_rejected(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \
+        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \\
                 patch.object(models, "urlopen") as download:
             download.return_value.__enter__.return_value.read.return_value = b"fake"
             with self.assertRaises(OSError):
@@ -80,6 +80,15 @@ class VaultTests(unittest.TestCase):
         self.db = DatabaseManager()
         self.text = "private test content · मेरी चाबी"
         self.number, self.key = self.db.save("sample", self.text, 1)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permission semantics required")
+    def test_existing_sqlite_file_permissions_are_restricted(self):
+        # Simulate a database created under a permissive umask by an older release.
+        self.path.chmod(0o644)
+
+        DatabaseManager()
+
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
     def test_round_trip(self):
         reopened = DatabaseManager()
