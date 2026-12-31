@@ -55,8 +55,10 @@ class DatabaseManager:
             raise StorageError("Vault unavailable. Check database access, schema and storage space.") from error
 
     def save(self, name, message, role):
-        if not name.strip() or not message.strip() or role not in EXPRESSIONS:
-            raise ValueError("Choose a name, a message and an expression.")
+        # Keep this boundary safe for direct callers as well as the validated UI event handler.
+        if (not isinstance(name, str) or not isinstance(message, str) or type(role) is not int
+                or role not in EXPRESSIONS or not name.strip() or not message.strip()):
+            raise ValueError("Choose a valid name, message and expression.")
         key = Fernet.generate_key()
         token = Fernet(key).encrypt(message.encode()).decode()
         file_id = self._query("""INSERT INTO encrypted_files (filename, ciphertext, required_role_id)
