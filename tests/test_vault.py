@@ -118,3 +118,20 @@ class VaultTests(unittest.TestCase):
         for args in ((" ", "body", 1), ("name", " ", 1), ("name", "body", 999)):
             with self.assertRaises(ValueError):
                 self.db.save(*args)
+
+    def test_save_rejects_malformed_direct_inputs(self):
+        invalid = (
+            (None, "body", 1),
+            ("name", None, 1),
+            (42, "body", 1),
+            ("name", 42, 1),
+            ("name", "body", True),
+            ("name", "body", 1.0),
+            ("name", "body", "1"),
+        )
+        before = self.db.files()
+        for args in invalid:
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    self.db.save(*args)
+        self.assertEqual(self.db.files(), before)
