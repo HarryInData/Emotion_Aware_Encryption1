@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import os
 import tempfile
 import unittest
@@ -59,6 +60,17 @@ class VisionTests(unittest.TestCase):
         face[8] = 182
         with self.assertRaisesRegex(ScanError, "directly"):
             align_face(image, [face])
+
+    def test_verified_cached_model_reused_without_network(self):
+        data = b"verified model bytes"
+        digest = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \
+                patch.object(models, "urlopen") as download:
+            cached = Path(root) / "test.onnx"
+            cached.write_bytes(data)
+            result = models.model_file(("test", "test.onnx", len(data), digest))
+            self.assertEqual(result, str(cached))
+            download.assert_not_called()
 
     def test_untrusted_download_rejected(self):
         with tempfile.TemporaryDirectory() as root, patch.object(models, "DIRECTORY", Path(root)), \
