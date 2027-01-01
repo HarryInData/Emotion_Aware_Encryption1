@@ -135,3 +135,15 @@ class VaultTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.db.save(*args)
         self.assertEqual(self.db.files(), before)
+
+    def test_unlock_rejects_malformed_direct_inputs(self):
+        before = self.db.files()
+        for key in (None, 42, "", "x" * 101):
+            with self.subTest(key=key):
+                with self.assertRaises(ValueError):
+                    self.db.unlock(self.number, key, report("happy"))
+        for scan in (None, object()):
+            with self.subTest(scan=scan):
+                with self.assertRaises(ValueError):
+                    self.db.unlock(self.number, self.key, scan)
+        self.assertEqual(self.db.files(), before)
