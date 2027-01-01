@@ -70,6 +70,11 @@ class DatabaseManager:
                             FROM encrypted_files ORDER BY file_id DESC""", read=True)
 
     def unlock(self, file_id, key, report):
+        # Validate direct callers before touching storage or invoking Fernet.
+        if not isinstance(key, str) or not key.strip() or len(key) > 100:
+            raise ValueError("Enter a valid saved key.")
+        if not callable(getattr(report, "matches", None)):
+            raise ValueError("Complete an expression scan before unlocking.")
         rows = self._query("SELECT ciphertext, required_role_id FROM encrypted_files WHERE file_id = ?",
                            (file_id,), read=True)
         if not rows:
