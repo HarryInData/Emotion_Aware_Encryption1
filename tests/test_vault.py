@@ -115,6 +115,6 @@ class VaultTests(unittest.TestCase):
             self.db.unlock(self.number, self.key, report("happy"))
 
     def test_no_blank_messages(self):
-        for args in ((" ", "body", 1), ("name", " ", 1), ("name", "body", 999)):
+        for args in ((" ", "body", 1), ("name", " ", 1), ("name", "body", 999),\n                     ("name", "body", True), ("name", "body", False)):
             with self.assertRaises(ValueError):
                 self.db.save(*args)
