@@ -1,5 +1,6 @@
 import base64
 import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -80,6 +81,11 @@ class VaultTests(unittest.TestCase):
         self.db = DatabaseManager()
         self.text = "private test content · मेरी चाबी"
         self.number, self.key = self.db.save("sample", self.text, 1)
+
+    def test_database_file_is_private_on_posix(self):
+        if os.name != "posix":
+            self.skipTest("POSIX file mode bits are not portable to this platform.")
+        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
 
     def test_round_trip(self):
         reopened = DatabaseManager()

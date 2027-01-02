@@ -29,6 +29,11 @@ class DatabaseManager:
             self._query("""CREATE TABLE IF NOT EXISTS encrypted_files (
                         file_id INTEGER PRIMARY KEY, filename TEXT NOT NULL,
                         ciphertext TEXT NOT NULL, required_role_id INTEGER NOT NULL)""")
+            if os.name == "posix":
+                try:
+                    path.chmod(0o600)
+                except OSError as error:
+                    raise StorageError("Could not restrict vault database permissions.") from error
         elif backend == "mysql":
             try:
                 import mysql.connector
